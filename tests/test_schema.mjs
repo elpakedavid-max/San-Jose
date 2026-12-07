@@ -136,7 +136,7 @@ try {
   await assert.rejects(as('family', `insert into public.activity(kind) values ('inventado')`), /check/);
   await assert.rejects(as('pending', `insert into public.activity(kind) values ('sesion')`), /row-level security/);
   assert.equal((await as('family', 'select * from public.activity')).rows.length, 0);
-  await as('family', 'delete from public.activity');
+  await assert.rejects(as('family', 'delete from public.activity'), /permission denied/);
   const wasAdmin = (await db.query('select admin from profiles where id=$1', [ids.staff])).rows[0].admin;
   await db.query('update profiles set admin=true where id=$1', [ids.staff]);
   assert.equal((await as('staff', 'select * from public.activity')).rows.length, 1);
