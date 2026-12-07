@@ -449,3 +449,48 @@ revoke execute on function public.set_child_photo(bigint, text) from public, ano
 grant execute on function public.set_child_photo(bigint, text) to authenticated;
 
 
+
+-- ---------- Registro de uso (qué ven y hacen los usuarios) ----------
+-- Cada usuario aprobado solo puede añadir filas suyas; solo los administradores las leen.
+-- Se guardan 180 días: el panel de administración borra lo más antiguo al abrirse.
+create or replace function public.is_admin() returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (select 1 from profiles where id = auth.uid() and approved and admin);
+$$;
+revoke execute on function public.is_admin() from public, anon;
+grant execute on function public.is_admin() to authenticated;
+
+create table if not exists public.activity (
+  id bigint generated always as identity primary key,
+  at timestamptz not null default now(),
+  uid uuid not null default auth.uid(),
+  kind text not null check (kind in ('sesion','pantalla','partido','jugador','foto','video','video_partido','descarga','subida','mensaje','directo')),
+  ref text check (char_length(ref) <= 80),
+  info text check (char_length(info) <= 120));
+create index if not exists activity_at on public.activity (at desc);
+create index if not exists activity_uid_at on public.activity (uid, at desc);
+alter table public.activity enable row level security;
+revoke all on public.activity from anon, authenticated;
+grant insert, select on public.activity to authenticated;
+drop policy if exists "cada uno anota lo suyo" on public.activity;
+create policy "cada uno anota lo suyo" on public.activity for insert to authenticated
+  with check (uid = auth.uid() and public.is_member());
+drop policy if exists "solo administradores leen el uso" on public.activity;
+create policy "solo administradores leen el uso" on public.activity for select to authenticated
+  using (public.is_admin());
+create or replace function public.activity_guard() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin new.at := now(); new.uid := auth.uid(); return new; end $$;
+revoke execute on function public.activity_guard() from public, anon, authenticated;
+drop trigger if exists activity_guard on public.activity;
+create trigger activity_guard before insert on public.activity for each row execute function public.activity_guard();
+create or replace function public.activity_purge() returns integer
+language plpgsql security definer set search_path = public as $$
+declare n integer;
+begin
+  if not public.is_admin() then return 0; end if;
+  delete from activity where at < now() - interval '180 days';
+  get diagnostics n = row_count; return n;
+end $$;
+revoke execute on function public.activity_purge() from public, anon;
+grant execute on function public.activity_purge() to authenticated;

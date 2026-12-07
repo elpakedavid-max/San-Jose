@@ -130,6 +130,23 @@ try {
   await assert.rejects(as('family', `insert into messages(channel,body) values ($1,'x')`, [dm('family','pending')]), /row-level security/);
   await assert.rejects(as('family', `insert into messages(channel,body) values ($1,'x')`, [`dm:${ids.family}`]), /row-level security/);
   console.log('OK: privados uno a uno entre usuarios aprobados');
+  // Registro de uso: cada uno escribe solo lo suyo; solo los administradores lo leen.
+  await as('family', `insert into public.activity(kind,ref,uid) values ('partido','7',$1)`, [ids.peer]);
+  assert.equal((await db.query('select uid from public.activity')).rows[0].uid, ids.family, 'el uid no se puede suplantar');
+  await assert.rejects(as('family', `insert into public.activity(kind) values ('inventado')`), /check/);
+  await assert.rejects(as('pending', `insert into public.activity(kind) values ('sesion')`), /row-level security/);
+  assert.equal((await as('family', 'select * from public.activity')).rows.length, 0);
+  await as('family', 'delete from public.activity');
+  const wasAdmin = (await db.query('select admin from profiles where id=$1', [ids.staff])).rows[0].admin;
+  await db.query('update profiles set admin=true where id=$1', [ids.staff]);
+  assert.equal((await as('staff', 'select * from public.activity')).rows.length, 1);
+  await db.query(`update public.activity set at=now()-interval '200 days'`);
+  await as('family', 'select public.activity_purge()');
+  assert.equal((await db.query('select * from public.activity')).rows.length, 1, 'una familia no purga');
+  await as('staff', 'select public.activity_purge()');
+  assert.equal((await db.query('select * from public.activity')).rows.length, 0);
+  await db.query('update profiles set admin=$2 where id=$1', [ids.staff, wasAdmin]);
+  console.log('OK: registro de uso privado para administradores');
   await as('peer', `insert into public.messages(channel,body,audio) values ('grupo','Audio de grupo',$1)`,
     [file('peer','group.webm')]);
   await as('family', 'update public.profiles set avatar=$1 where id=auth.uid()', [file('family','avatar.jpg')]);
