@@ -1,0 +1,5 @@
+# Claves PÚBLICAS a propósito en config.js (no son secretos):
+# - clave anon de Supabase (rol "anon", protegida por RLS)
+# - App key de Dropbox Chooser (identificador público de la app)
+edab29815461420b93b23a6815fcdb5475d2bb58:config.js:jwt:9
+19424f2fc53d0ae930c643d6a080bfa2fbab5654:config.js:dropbox-api-token:10
