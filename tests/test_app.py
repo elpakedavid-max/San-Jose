@@ -351,3 +351,29 @@ def test_estadisticas_en_directo(app):
     app.fill('#strm', 'https://youtube.com/live/abcdefghijk'); app.click('[data-act=strsave]'); app.wait_for_timeout(200)
     assert app.evaluate("window.__DB.matches.find(m=>m.id==9).stream") == 'https://youtube.com/live/abcdefghijk'
     assert app.locator('iframe[src*="youtube-nocookie.com/embed/abcdefghijk"]').count() == 1
+
+
+def test_registro_de_uso(app):
+    login_coach(app)
+    add_match(app, [{"t": "gol", "min": 3, "pl": 5}])
+    app.click('[data-act=tab][data-v=partidos]'); app.click('[data-act=match]'); app.wait_for_timeout(200)
+    app.evaluate("()=>{Object.defineProperty(document,'visibilityState',{value:'hidden',configurable:true});document.dispatchEvent(new Event('visibilitychange'))}")
+    app.wait_for_timeout(400)
+    kinds = app.evaluate("window.__DB.activity.map(a=>a.kind)")
+    assert 'sesion' in kinds and 'partido' in kinds and 'pantalla' in kinds
+    app.evaluate("()=>{Object.defineProperty(document,'visibilityState',{value:'visible',configurable:true})}")
+    app.click('[data-act=go][data-v=app]'); app.wait_for_timeout(150)
+    app.click('[data-act=tab][data-v=perfil]'); app.wait_for_timeout(150)
+    app.click('[data-act=go][data-v=admin]'); app.wait_for_timeout(200)
+    app.click('[data-act=logs]'); app.wait_for_timeout(500)
+    txt = app.inner_text('body')
+    assert 'Actividad por día' in txt and 'Usuarios activos' in txt and 'Partidos más vistos' in txt
+    app.click('.row.tap[data-act=usou]'); app.wait_for_timeout(200)
+    assert 'Vio el partido' in app.inner_text('#usodet')
+
+
+def test_registro_de_uso_solo_admin(app):
+    login_coach(app)
+    app.evaluate("()=>{Object.assign(window.__DB.profiles.find(x=>x.id==='coach'),{admin:false,role:'entrenador'});window.__fire()}")
+    app.wait_for_timeout(300)
+    assert app.locator('[data-act=lgv][data-v=uso]').count() == 0
