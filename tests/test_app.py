@@ -377,3 +377,35 @@ def test_registro_de_uso_solo_admin(app):
     app.evaluate("()=>{Object.assign(window.__DB.profiles.find(x=>x.id==='coach'),{admin:false,role:'entrenador'});window.__fire()}")
     app.wait_for_timeout(300)
     assert app.locator('[data-act=lgv][data-v=uso]').count() == 0
+
+
+def test_goles_en_propia_en_directo(app):
+    login_coach(app)
+    add_match(app, [])
+    app.evaluate("()=>{const m=window.__DB.matches.find(x=>x.id===7);m.estado='live';m.tit=window.__DB.players.slice(0,7).map(p=>p.id);m.acc=600;window.__fire()}")
+    app.wait_for_timeout(400)
+    app.locator('[data-act=golive][data-v="7"]').first.click(); app.wait_for_timeout(200)
+    app.click('[data-act=ev][data-v=propia]')
+    app.click('[data-act=pick][data-v="-1"]'); app.wait_for_timeout(200)
+    app.click('[data-act=ev][data-v=propia]')
+    app.locator('.sheet .pbtn').first.click(); app.wait_for_timeout(300)
+    ev = app.evaluate("window.__DB.matches.find(x=>x.id===7).ev")
+    assert ev[0]['t'] == 'gol' and ev[0]['tipo'] == 'propia' and not ev[0]['pl']
+    assert ev[1]['t'] == 'enc' and ev[1]['tipo'] == 'propia' and ev[1]['pl']
+    nums = [x.inner_text() for x in app.locator('.score .num').all()]
+    assert nums[0] == '1' and nums[2] == '1'
+    txt = app.inner_text('.tl')
+    assert 'Gol en propia puerta del rival' in txt and 'en propia puerta de' in txt
+
+
+def test_goles_en_propia_en_ficha(app):
+    login_coach(app)
+    add_match(app, [])
+    app.click('[data-act=tab][data-v=partidos]'); app.click('[data-act=match]'); app.click('[data-act=medit]'); app.wait_for_timeout(200)
+    app.select_option('#et', 'pcon'); app.wait_for_timeout(150)
+    app.select_option('#ep', index=1); app.click('[data-act=evadd]'); app.wait_for_timeout(200)
+    app.select_option('#et', 'pfav'); app.wait_for_timeout(150)
+    app.click('[data-act=evadd]'); app.wait_for_timeout(200)
+    ev = app.evaluate("window.__DB.matches.find(x=>x.id===7).ev")
+    assert [(e['t'], e.get('tipo')) for e in ev] == [('enc', 'propia'), ('gol', 'propia')]
+    assert ev[0]['pl'] and not ev[1]['pl']
